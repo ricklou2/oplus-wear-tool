@@ -2,7 +2,30 @@
 
 本目录存放从测试设备提取的**原厂应用**，即本工具的 hook 目标与分析参考。这些应用的版权归各自所有者所有，仅用于原理学习与逆向分析，请勿传播或用于其他用途。
 
-> **这些二进制文件不包含在 Git 仓库中。** 其中 GMS 包（`PrebuiltGmsCoreForClockworkWearable.apk`，约 113 MB）单个文件就超过 GitHub 100 MB 的推送限制，且这些均为第三方版权文件。本仓库仅保留本说明文档；请按文末的 `adb` 命令从你自己的测试设备自行提取。
+> **这些二进制文件不纳入 Git 仓库**（保持仓库轻量，且均为第三方版权文件）。它们已通过 GitHub Release 发布：见 [Reference Apps (2026-11-29)](https://github.com/ricklou2/oplus-wear-tool/releases/tag/reference-2026-11-29)。其中 GMS 包（`PrebuiltGmsCoreForClockworkWearable.apk`，约 113 MB）超过 GitHub 100 MB 的单文件推送限制，已分割为三个分卷上传，合并方法见下文。你也可以按文末的 `adb` 命令从自己的测试设备自行提取。
+
+## 获取发布的参考应用
+
+在上述 Release 页面下载全部文件。其中 GMS 包被分割为三个 50 MiB 分卷，需先合并还原：
+
+```bash
+# Linux / macOS
+cat PrebuiltGmsCoreForClockworkWearable.apk.part-* > PrebuiltGmsCoreForClockworkWearable.apk
+
+# Windows（命令提示符）
+copy /b PrebuiltGmsCoreForClockworkWearable.apk.part-aa+PrebuiltGmsCoreForClockworkWearable.apk.part-ab+PrebuiltGmsCoreForClockworkWearable.apk.part-ac PrebuiltGmsCoreForClockworkWearable.apk
+```
+
+合并后 GMS 包的 MD5 应为 `98289aadf8ab2be5bceb4c7c701d5f14`。各文件校验值（MD5）：
+
+| 文件 | 大小（字节） | MD5 |
+|---|---:|---|
+| ClockworkSettings.apk | 10,344,460 | `dd0b08f2c3826cb091cc6eff2e4f3ff9` |
+| ClockworkSystemUI.apk | 15,868,412 | `1a05a3f50689e09a9fc128db01f2b6f6` |
+| HeyClockworkSysUi.apk | 17,060,814 | `cd1ab0a17851a4f130c3068475606e4f` |
+| framework-res.apk | 22,481,979 | `91b5e0b546f4b8e31f3e060d6b8fa61a` |
+| framework.jar | 39,570,401 | `8707eaf9739438ac987ff0908ed1885b` |
+| PrebuiltGmsCoreForClockworkWearable.apk（合并后） | 118,128,253 | `98289aadf8ab2be5bceb4c7c701d5f14` |
 
 ## 应用清单与版本
 
