@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OPlus Wear Tool</string>
+    <string name="module_description">充电/音量/图标/手势 工具箱（所有开关默认关闭）</string>
+    <string name="dpi_title">DPI 密度</string>
+    <string name="dpi_reset">复位</string>
+    <string name="detecting">检测中…</string>
+    <string name="unreadable">无法读取</string>
+    <string name="no_root">无 root</string>
+    <string name="current_density_override_fmt">当前: %1$s（override）</string>
+    <string name="current_density_default_fmt">当前: %1$s（默认）</string>
+    <string name="t_auto_resume">禁用表盘自动返回</string>
+    <string name="t_face_icons">禁用表盘状态图标</string>
+    <string name="t_wrist_off">禁用垂手自动灭屏</string>
+    <string name="t_charging_anim">禁用充电动画</string>
+    <string name="t_charging_sound">禁用充电声音</string>
+    <string name="t_vol_warn">禁用耳机高音量警告</string>
+    <string name="t_low_battery">禁用低电量弹窗</string>
+    <string name="t_power_emergency">移除电源键菜单中的紧急呼叫</string>
+    <string name="t_screen_on">屏幕常亮</string>
+    <string name="t_cover_mode">屏幕遮盖行为</string>
+    <string name="cover_none">无</string>
+    <string name="cover_sleep">灭屏</string>
+    <string name="cover_sleep_home">灭屏+回主页</string>
+    <string name="t_update">禁用系统更新</string>
+    <string name="t_update_lock">锁定更新目录（占位文件）</string>
+    <string name="t_logd_off">关闭系统日志（禁用 logd）</string>
+    <string-array name="xposedscope">
+        <item>com.oplus.wearable.sysui</item>
+        <item>com.google.android.apps.wearable.systemui</item>
+        <item>com.google.android.apps.wearable.settings</item>
+        <item>com.google.android.gms</item>
+        <item>android</item>
+    </string-array>
+</resources>

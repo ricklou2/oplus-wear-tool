@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OPlus Wear Tool</string>
+    <string name="module_description">Charging / volume / icon / gesture / update toolbox (all switches default off)</string>
+    <string name="dpi_title">DPI Density</string>
+    <string name="dpi_reset">Reset</string>
+    <string name="detecting">Detecting…</string>
+    <string name="unreadable">Unreadable</string>
+    <string name="no_root">No root</string>
+    <string name="current_density_override_fmt">Current: %1$s (override)</string>
+    <string name="current_density_default_fmt">Current: %1$s (default)</string>
+    <string name="t_auto_resume">Disable auto-return to watch face</string>
+    <string name="t_face_icons">Disable watch face status icons</string>
+    <string name="t_wrist_off">Disable auto screen-off on wrist down</string>
+    <string name="t_charging_anim">Disable charging animation</string>
+    <string name="t_charging_sound">Disable charging sound</string>
+    <string name="t_vol_warn">Disable headphone high-volume warning</string>
+    <string name="t_update">Disable system updates</string>
+    <string name="t_low_battery">Disable low-battery warning popup</string>
+    <string name="t_screen_on">Keep screen on</string>
+    <string name="t_cover_mode">Palm-cover behavior</string>
+    <string name="cover_none">None</string>
+    <string name="cover_sleep">Sleep</string>
+    <string name="cover_sleep_home">Sleep + home</string>
+</resources>

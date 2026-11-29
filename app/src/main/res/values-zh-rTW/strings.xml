@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OPlus Wear Tool</string>
+    <string name="module_description">充電/音量/圖示/手勢/更新 工具箱（所有開關預設關閉）</string>
+    <string name="dpi_title">DPI 密度</string>
+    <string name="dpi_reset">重設</string>
+    <string name="detecting">偵測中…</string>
+    <string name="unreadable">無法讀取</string>
+    <string name="no_root">無 root</string>
+    <string name="current_density_override_fmt">目前: %1$s（override）</string>
+    <string name="current_density_default_fmt">目前: %1$s（預設）</string>
+    <string name="t_auto_resume">停用錶盤自動返回</string>
+    <string name="t_face_icons">停用錶盤狀態圖示</string>
+    <string name="t_wrist_off">停用垂手自動關閉螢幕</string>
+    <string name="t_charging_anim">停用充電動畫</string>
+    <string name="t_charging_sound">停用充電聲音</string>
+    <string name="t_vol_warn">停用耳機高音量警告</string>
+    <string name="t_update">停用系統更新</string>
+    <string name="t_low_battery">停用低電量彈出視窗</string>
+    <string name="t_screen_on">螢幕恆亮</string>
+    <string name="t_cover_mode">螢幕遮蓋行為</string>
+    <string name="cover_none">無</string>
+    <string name="cover_sleep">滅屏</string>
+    <string name="cover_sleep_home">滅屏+回主頁</string>
+</resources>

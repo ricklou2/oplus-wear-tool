@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>OPlus Wear Tool 功能实现说明</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "微软雅黑", "Segoe UI", sans-serif;
+    font-size: 10.5pt; line-height: 1.65; color: #202124; margin: 0;
+  }
+  h1 { font-size: 21pt; color: #1a1a1a; margin: 0 0 6pt; border-bottom: 3px solid #1A73E8; padding-bottom: 6pt; }
+  h2 { font-size: 14.5pt; color: #0b3d91; margin: 18pt 0 7pt; border-left: 5px solid #1A73E8; padding-left: 8pt; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; color: #174ea6; margin: 13pt 0 5pt; page-break-after: avoid; }
+  p { margin: 5pt 0; }
+  blockquote {
+    margin: 7pt 0; padding: 6pt 10pt; background: #f1f3f4; border-left: 4px solid #9aa0a6;
+    color: #3c4043; font-size: 9.8pt;
+  }
+  table { border-collapse: collapse; width: 100%; margin: 7pt 0; font-size: 9.6pt; page-break-inside: avoid; }
+  th, td { border: 1px solid #b8bcbf; padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  th { background: #e8f0fe; color: #174ea6; font-weight: 600; }
+  tr:nth-child(even) td { background: #f8f9fa; }
+  code {
+    font-family: Consolas, "Courier New", monospace; font-size: 9.2pt;
+    background: #f1f3f4; padding: 1px 4px; border-radius: 3px; color: #b31412;
+  }
+  pre {
+    background: #202124; color: #e8eaed; border-radius: 5px; padding: 8pt 10pt;
+    font-family: Consolas, "Courier New", monospace; font-size: 8.8pt; line-height: 1.5;
+    white-space: pre-wrap; word-break: break-word; margin: 6pt 0; page-break-inside: avoid;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+  ul, ol { margin: 5pt 0; padding-left: 20pt; }
+  li { margin: 2pt 0; }
+  strong { color: #1a1a1a; }
+  .meta { color: #5f6368; font-size: 9.8pt; }
+  hr { border: none; border-top: 1px solid #dadce0; margin: 14pt 0; }
+</style>
+</head>
+<body>
+
+<h1>OPlus Wear Tool 功能实现说明</h1>
+<p class="meta">版本：v2.58（versionCode 69）　|　适用设备：OnePlus Watch 2 全球版（型号 OPWWE231）</p>
+<blockquote>本文档用于说明各功能的<strong>实现原理与步骤</strong>，仅供学习研究，请勿直接在日常设备上使用。</blockquote>
+
+<h2>1. 项目概述</h2>
+<p>OPlus Wear Tool 是一个单 APK 的 Wear OS 手表工具箱，同时承担两个角色：</p>
+<ol>
+  <li><strong>普通应用（App UI）</strong>：手表上的设置界面，所有开关默认关闭，用户手动打开才生效；</li>
+  <li><strong>LSPosed 模块（Xposed）</strong>：同一个 APK 被 LSPosed 加载后，在系统和应用进程内 hook 关键方法，实现代码级别的功能拦截。</li>
+</ol>
+<p>部分不需要修改代码逻辑的功能（DPI、屏幕超时、文件占位等）直接通过 <strong>root shell 命令</strong>实现；需要改变系统行为的功能（拦截灭屏、屏蔽弹窗、禁用更新等）通过 <strong>LSPosed hook</strong> 实现；关闭系统日志通过动态生成的 <strong>Magisk 模块</strong>实现。</p>
+<h3>1.1 设计原则</h3>
+<ul>
+  <li><strong>所有开关默认关闭</strong>，不主动改动任何系统行为；</li>
+  <li>App 与模块之间通过系统属性 <code>persist.owt.*</code> 通信，hook 在<strong>事件发生时实时读取属性</strong>，因此切换开关无需重新启用模块或重启（Magisk 模块除外）；</li>
+  <li>优先 hook 稳定的非混淆类名，减少系统 OTA 后失效的概率；</li>
+  <li>每个固定 hook 点都有运行时存在性自检（AUDIT），缺失时写入模块日志。</li>
+</ul>
+
+<h2>2. 测试环境与适用范围</h2>
+<p>本项目仅在以下<strong>唯一</strong>软硬件组合上测试通过：</p>
+<table>
+  <tr><th>项目</th><th>信息</th></tr>
+  <tr><td>设备</td><td>OnePlus Watch 2 全球版（Global Version）</td></tr>
+  <tr><td>型号</td><td>OPWWE231</td></tr>
+  <tr><td>系统</td><td>Wear OS 5.0（基于 Android 14，SDK 34）</td></tr>
+  <tr><td>固件版本</td><td>OPWWE231_11_A.190（A.190）</td></tr>
+  <tr><td>Build 指纹</td><td>OnePlus/OPWWE231/OPWWE231:14/AW2A.240903.001.A3.OPWWE231_11_A.190.260521/01:user/release-keys</td></tr>
+  <tr><td>Root 方案</td><td>Magisk 30.7</td></tr>
+  <tr><td>Hook 框架</td><td>LSPosed（Zygisk）</td></tr>
+</table>
+<p>参考应用（即 hook 目标）的测试版本：</p>
+<table>
+  <tr><th>包名</th><th>应用</th><th>版本名</th><th>版本号</th></tr>
+  <tr><td>com.oplus.wearable.sysui</td><td>HeyClockworkSysUi</td><td>7.0.0.372_1ef04a9_260316</td><td>7000372</td></tr>
+  <tr><td>com.google.android.apps.wearable.systemui</td><td>ClockworkSystemUI</td><td>14</td><td>34</td></tr>
+  <tr><td>com.google.android.apps.wearable.settings</td><td>ClockworkSettings</td><td>14</td><td>34</td></tr>
+  <tr><td>com.google.android.gms</td><td>GMS（PrebuiltGmsCoreForClockworkWearable）</td><td>25.24.31 (240304-772615181)</td><td>252431082</td></tr>
+</table>
+<blockquote>不同固件、不同应用版本的类名、方法签名、属性名可能不同，本项目不保证在其他环境可用，移植前必须重新反编译核对。</blockquote>
+
+<h2>3. 整体架构</h2>
+<h3>3.1 模块组成</h3>
+<pre><code>OPlus Wear Tool（单 APK）
+├── MainActivity（App 界面）
+│   ├── 构建开关/按钮 UI
+│   ├── 通过 su -c 执行 root 命令（即时生效）
+│   ├── 通过 setprop 写入 persist.owt.* 通知模块
+│   └── 本地 SharedPreferences（owt_config）保存开关状态
+├── MainHook（LSPosed 入口，IXposedHookLoadPackage）
+│   ├── 按加载的包名分发到对应 hook
+│   ├── 事件时读取 persist.owt.* 决定是否拦截
+│   └── hook 点存在性自检（AUDIT）
+└── 动态生成的 Magisk 模块 logd_disable（关闭系统日志）</code></pre>
+<h3>3.2 通信机制</h3>
+<ul>
+  <li>App 切换开关时执行 <code>setprop persist.owt.&lt;key&gt; 1</code>（或 <code>0</code>）；</li>
+  <li>模块内 hook 通过反射调用 <code>android.os.SystemProperties.get()</code> 读取属性；</li>
+  <li>布尔型功能约定 <code>"1"</code> = 拦截/关闭，<code>"0"</code> 或缺失 = 不处理；</li>
+  <li>屏幕遮盖行为使用三态属性 <code>persist.owt.covermode</code>（0/1/2）。</li>
+</ul>
+<h3>3.3 LSPosed 作用域</h3>
+<p>作用域在 <code>AndroidManifest.xml</code> 中以 <code>xposedscope</code> 静态声明，共 5 个：</p>
+<table>
+  <tr><th>作用域包名</th><th>用途</th></tr>
+  <tr><td>com.oplus.wearable.sysui</td><td>充电动画/声音、表盘图标、低电量（OPPO 侧）</td></tr>
+  <tr><td>com.google.android.apps.wearable.systemui</td><td>电源菜单、低电量（Google 侧）</td></tr>
+  <tr><td>com.google.android.apps.wearable.settings</td><td>音量提示、隐藏更新入口</td></tr>
+  <tr><td>com.google.android.gms</td><td>系统更新阻断</td></tr>
+  <tr><td>android</td><td>系统框架（system_server）内的灭屏、广播、窗口、Activity 拦截</td></tr>
+</table>
+
+<h2>4. 功能实现详解</h2>
+<p>以下按 App 界面中的实际顺序说明。标注 <strong>[root]</strong> 的功能使用 shell 命令，标注 <strong>[Hook]</strong> 的功能使用 LSPosed，标注 <strong>[Magisk]</strong> 的使用 Magisk 模块。</p>
+
+<h3>4.1 屏幕常亮 [root]</h3>
+<p><strong>原理</strong>：系统设置 <code>Settings.System.SCREEN_OFF_TIMEOUT</code>（键名 <code>screen_off_timeout</code>，单位毫秒）决定无操作后多久灭屏。写入极大值即等效永不灭屏。</p>
+<p><strong>实现步骤</strong>：</p>
+<p>打开开关：</p>
+<pre><code>settings put system screen_off_timeout 2147483647</code></pre>
+<p>关闭开关，恢复 5 秒：</p>
+<pre><code>settings put system screen_off_timeout 5000</code></pre>
+<p>进入界面时读取真实值同步开关：</p>
+<pre><code>settings get system screen_off_timeout</code></pre>
+<p><strong>生效方式</strong>：即时。该开关位于列表第一项，纯 root 实现，不经过 Xposed。</p>
+<blockquote>注意与 4.3「禁用表盘自动返回」区分：本项控制<strong>何时灭屏</strong>（system 表），后者控制<strong>何时从应用返回表盘</strong>（global 表），两者互不影响。</blockquote>
+
+<h3>4.2 DPI 密度 [root]</h3>
+<p><strong>原理</strong>：通过 <code>wm density</code> 覆盖显示密度，系统会按新密度重新计算布局。</p>
+<p><strong>实现步骤</strong>：</p>
+<pre><code>wm density 180
+wm density 240
+wm density reset
+wm density</code></pre>
+<p>读取时 <code>Override density</code> 为覆盖值，<code>Physical density</code> 为物理默认值。</p>
+<p><strong>UI</strong>：三个等宽横向按钮（180 / 240 / 复位），上方文本显示当前密度。<strong>生效方式</strong>：即时。</p>
+
+<h3>4.3 禁用表盘自动返回 [root]</h3>
+<p><strong>原理</strong>：全局设置 <code>wear_activity_auto_resume_timeout_ms</code> 控制在第三方应用界面停留多久后自动返回表盘，写入极大值即禁用自动返回。</p>
+<p><strong>实现步骤</strong>：</p>
+<pre><code>settings put global wear_activity_auto_resume_timeout_ms 2147483647
+settings put global wear_activity_auto_resume_timeout_set_by_user 1
+settings put global wear_activity_auto_resume_timeout_ms 5000
+settings put global wear_activity_auto_resume_timeout_set_by_user 1</code></pre>
+<p><strong>生效方式</strong>：即时。第二个设置项标记该值由用户设定，避免系统自动覆盖。</p>
+
+<h3>4.4 禁用表盘状态图标 [Hook]</h3>
+<p><strong>原理</strong>：表盘上的「蓝牙未开启」「手机未连接」状态图标由混淆类 <code>de.k</code> 的方法 <code>c(de.j, boolean)</code> 控制显示，图标类型定义在 <code>de.j</code> 的静态字段 <code>A</code>（蓝牙）和 <code>r</code>（手机连接）。</p>
+<p><strong>实现步骤</strong>：</p>
+<ol>
+  <li>反射获取 <code>de.j</code> 的静态字段 <code>r</code>、<code>A</code> 对应的图标对象；</li>
+  <li>Hook <code>de.k.c(de.j, boolean)</code> 的 beforeHookedMethod；</li>
+  <li>当属性 <code>persist.owt.faceicons=1</code>、且本次要显示的图标是上述两者时，把第二个参数（是否显示）改为 <code>false</code>。</li>
+</ol>
+<p><strong>生效方式</strong>：即时。该 hook 依赖混淆名，系统 OTA 后需重新反编译定位。</p>
+
+<h3>4.5 禁用垂手自动灭屏 [Hook]</h3>
+<p><strong>原理</strong>：垂手（放下手腕）触发的灭屏最终调用 <code>PowerManagerService</code> 的 sleep 方法，在本固件上灭屏原因码 <code>reason=1</code> 表示垂手。</p>
+<p><strong>实现步骤</strong>：</p>
+<ol>
+  <li>反射枚举 <code>com.android.server.power.PowerManagerService</code> 中所有名称含 <code>sleep</code> 的方法（本 OPPO 固件方法签名与 AOSP 不同，故动态发现真实重载）；</li>
+  <li>逐一 Hook，在 beforeHookedMethod 解析参数中的 reason；</li>
+  <li>当 <code>persist.owt.wristoff=1</code> 且 <code>reason==1</code> 时，<code>param.setResult(null)</code> 跳过本次灭屏；</li>
+  <li>抬手亮屏等其他路径不受影响。</li>
+</ol>
+<p><strong>生效方式</strong>：即时。</p>
+
+<h3>4.6 禁用充电动画 [Hook]</h3>
+<p><strong>原理</strong>：充电动画在本固件上是标题为 <code>SysUI.Charging</code> 的<strong>系统窗口</strong>，由 system_server 直接添加；同时充电界面通过 <code>SharedPreferences</code> 读取开关，并通过 <code>View.setKeepScreenOn(true)</code> 保持屏幕常亮。采用三层拦截确保彻底：</p>
+<ol>
+  <li><strong>偏好层</strong>：Hook <code>SharedPreferencesImpl.getBoolean</code>，当键为 <code>com.google.android.clockwork.sysui.charging.ENABLE_CHARGING_EXPERIENCE</code> 且 <code>persist.owt.charginganim=1</code> 时返回 <code>false</code>；</li>
+  <li><strong>窗口层（兜底）</strong>：Hook <code>WindowManagerService</code> 所有含 <code>addWindow</code> 的方法，遍历参数中的 <code>WindowManager.LayoutParams</code>，标题含 <code>SysUI.Charging</code> 时 <code>setResult(0)</code> 阻止添加；</li>
+  <li><strong>常亮层</strong>：Hook <code>View.setKeepScreenOn</code>，对充电界面（Context 为含 <code>SysUiActivity</code> 的 Activity）的 <code>true</code> 调用予以拦截，避免动画窗口被拦后仍不灭屏。</li>
+</ol>
+<p><strong>生效方式</strong>：即时。</p>
+
+<h3>4.7 禁用充电声音 [Hook]</h3>
+<p><strong>原理</strong>：是否播放充电声音通过 <code>SharedPreferences.getBoolean</code> 读取。</p>
+<p><strong>实现步骤</strong>：Hook <code>SharedPreferencesImpl.getBoolean</code>；当 <code>persist.owt.chargingsound=1</code> 且键名为 <code>should_play_charging_sound</code>、<code>wear_charging_sounds_enabled</code> 或 <code>pref_chargingSounds</code> 时，返回 <code>false</code>。</p>
+<p><strong>生效方式</strong>：即时。</p>
+
+<h3>4.8 禁用耳机高音量警告 [Hook]</h3>
+<p><strong>原理</strong>：本固件的高音量警告是 OPPO 定制的 Activity <code>HeyHeadsetVolumeTipsActivity</code>（AOSP 的 SafetyWarningDialog 在该版本不存在），运行在设置进程。</p>
+<p><strong>实现步骤</strong>：Hook <code>com.google.android.clockwork.settings.sound.HeyHeadsetVolumeTipsActivity.onCreate</code>；当 <code>persist.owt.volwarn=1</code> 时，在 afterHookedMethod 直接调用 <code>finish()</code> 关闭该 Activity。</p>
+<p><strong>生效方式</strong>：即时。</p>
+
+<h3>4.9 禁用低电量弹窗 [Hook]</h3>
+<p><strong>原理</strong>：低电量警告在 Google 侧与 OPPO 侧各有一条链路，分别拦截。</p>
+<p><strong>Google 侧（ClockworkSystemUI）</strong>：</p>
+<ol>
+  <li>Hook <code>com.android.systemui.power.PowerUI.maybeShowHybridWarning(BatteryStateSnapshot, BatteryStateSnapshot)</code>，属性开启时 <code>setResult(null)</code>；</li>
+  <li>Hook 同类型的 <code>shouldShowLowBatteryWarning</code>，返回 <code>false</code> 作为兜底。</li>
+</ol>
+<p><strong>OPPO 侧（HeyClockworkSysUi）</strong>：Hook 混淆类 <code>bc.c</code> 的方法 <code>e()</code>，属性开启时 <code>setResult(null)</code>。</p>
+<p><strong>生效方式</strong>：即时。</p>
+
+<h3>4.10 移除电源键菜单中的紧急呼叫 [Hook]</h3>
+<p><strong>原理</strong>：电源菜单的每一项通过 <code>WearGlobalActionsProvider.addAction(holder, action)</code> 添加，紧急类项目（紧急呼叫、拨号、SOS、紧急信息）均继承自内部类 <code>EmergencyAction</code>。</p>
+<p><strong>实现步骤</strong>：</p>
+<ol>
+  <li>定位 <code>WearGlobalActionsProvider$EmergencyAction</code> 基类；</li>
+  <li>Hook <code>WearGlobalActionsProvider.addAction</code>；</li>
+  <li>当 <code>persist.owt.poweremergency=1</code> 时，遍历第二个参数的父类链，若其继承自 <code>EmergencyAction</code> 则 <code>setResult(null)</code> 跳过添加，其余菜单项保留。</li>
+</ol>
+<p><strong>生效方式</strong>：即时。</p>
+
+<h3>4.11 屏幕遮盖行为（三态）[Hook]</h3>
+<p><strong>原理</strong>：手掌遮盖屏幕的信号（BES2700/MCU 发起）通过三条相互独立、几乎同时到达的通道进入 Android：一条 <code>COVER</code> 相关广播、一次直接的 <code>goToSleep</code>（原因码 <code>reason=6</code>）、以及启动器收到的 <code>ACTION_MAIN</code>/<code>CATEGORY_HOME</code> 意图（回主页）。一旦看到任意遮盖信号，就开启一个 <strong>2.5 秒的「遮盖窗口」</strong>，用窗口区分「遮盖触发的回主页」和「正常按键回主页」。三态由属性 <code>persist.owt.covermode</code> 控制：</p>
+<table>
+  <tr><th>模式</th><th>值</th><th>灭屏（reason=6）</th><th>遮盖广播</th><th>回主页</th></tr>
+  <tr><td>无</td><td>0</td><td>拦截</td><td>拦截</td><td>拦截</td></tr>
+  <tr><td>灭屏</td><td>1</td><td>放行</td><td>放行</td><td>拦截</td></tr>
+  <tr><td>灭屏+回主页</td><td>2</td><td>放行</td><td>放行</td><td>放行</td></tr>
+</table>
+<p><strong>实现步骤</strong>：</p>
+<ol>
+  <li><strong>灭屏 Hook</strong>（PowerManagerService sleep）：当 <code>reason==6</code> 时先 <code>markCover()</code> 打开窗口；模式 0 才 <code>setResult(null)</code> 拦截灭屏，模式 1/2 放行；</li>
+  <li><strong>广播 Hook</strong>（ActivityManagerService 含 <code>broadcastIntent</code> 的方法）：匹配含 COVER 的 Action，先 <code>markCover()</code>；仅模式 0 吞掉广播；</li>
+  <li><strong>回主页 Hook</strong>（ActivityTaskManagerService 含 <code>startActivity</code> 的方法）：在遮盖窗口内、且意图为 HOME 时，模式 0/1 拦截（<code>coverMode() &lt; 2</code>），模式 2 放行。</li>
+</ol>
+<p><strong>缺省策略</strong>：属性缺失或无法识别时一律按模式 2 处理，即完全放行、等同系统原始行为，保证默认不改变系统。</p>
+<p><strong>UI</strong>：与 DPI 同款的三个等宽横向按钮（无 / 灭屏 / 灭屏+回主页），选中项蓝色高亮，长标签使用更小字号并居中。<strong>生效方式</strong>：即时。</p>
+
+<h3>4.12 禁用系统更新 [Hook]</h3>
+<p><strong>原理</strong>：GMS 更新模块运行在 Chimera 容器中，清单里声明的 Service/Activity 都是空壳（真实逻辑在混淆的状态机类），直接 hook 其生命周期无法触发。因此改用三层稳定、非混淆的目标：</p>
+<ol>
+  <li><strong>上游执行单元（A）</strong>：Hook 6 个非混淆 <code>IntentOperation</code> 的 <code>onHandleIntent(Intent)</code>，属性开启时 <code>setResult(null)</code>：InstallationIntentOperation、InstallationEventIntentOperation、StatusChangeIntentOperation、ReceiverIntentOperation、PersistentListenerReceiverIntentOperation、UpdateReminderDialogIntentOperation；</li>
+  <li><strong>框架落地兜底（B）</strong>：Hook <code>android.os.RecoverySystem</code> 的安装/应用类方法（installPackage、processPackage、verifyPackage、prepareForUnattendedUpdate、rebootAndApply、rebootWipeAb、scheduleUpdateOnBoot）以及 <code>android.os.UpdateEngine</code> 的 applyPayload、setShouldSwitchSlotOnReboot，属性开启时拦截；撤销类方法有意放行；</li>
+  <li><strong>通知屏蔽（C）</strong>：Hook <code>NotificationManager.notify</code>，当 tag、渠道 ID 或标题/正文含 <code>update</code>、<code>ota</code>、<code>更新</code> 时吞掉通知。</li>
+</ol>
+<p><strong>附加</strong>：在设置进程 Hook <code>MainSettingsFragment.onCreatePreferences</code>，after 阶段 <code>removePreference("pref_systemUpdate")</code> 隐藏设置中的系统更新入口。</p>
+<p><strong>生效方式</strong>：即时。</p>
+
+<h3>4.13 锁定更新目录（占位文件）[root]</h3>
+<p><strong>原理</strong>：在 OTA 下载目标位置创建不可变的空占位文件，并把目录改为只读，使更新包无法写入。</p>
+<p><strong>打开</strong>，所有步骤用分号连接，避免单步失败导致后续不执行：先 stat 保存原始权限，再恢复目录可写、移除 immutable 并删除旧文件（含可能已下载的真实包），创建空占位、设 444、加 immutable，最后把目录设为 555：</p>
+<pre><code>mkdir -p /data/ota_package /data/ota
+chmod &lt;原始权限&gt; /data/ota_package
+chmod &lt;原始权限&gt; /data/ota
+chattr -i /cache/update.zip /data/ota_package/update.zip 2>/dev/null
+rm -f /cache/update.zip /data/ota_package/update.zip
+touch /cache/update.zip /data/ota_package/update.zip
+chmod 444 /cache/update.zip /data/ota_package/update.zip
+chattr +i /cache/update.zip /data/ota_package/update.zip 2>/dev/null
+chmod 555 /data/ota_package /data/ota</code></pre>
+<p><strong>关闭</strong>：先恢复目录可写（否则 555 目录内无法删除文件），再解除 immutable 并删除占位文件：</p>
+<pre><code>chmod &lt;原始权限&gt; /data/ota_package
+chmod &lt;原始权限&gt; /data/ota
+chattr -i /cache/update.zip /data/ota_package/update.zip 2>/dev/null
+rm -f /cache/update.zip /data/ota_package/update.zip</code></pre>
+<p><strong>生效方式</strong>：即时。<code>/cache</code> 为 ext4、<code>/data</code> 为 f2fs，均支持 <code>chattr</code> immutable。</p>
+
+<h3>4.14 关闭系统日志（禁用 logd）[Magisk]</h3>
+<p><strong>原理</strong>：<code>logd</code> 是系统日志守护进程，由 init 通过 <code>/system/etc/init/logd.rc</code> 启动。直接把 <code>/system/bin/logd</code> 替换为空白文件会导致进程反复退出、触发 init 的崩溃重启阈值（4 分钟内退出超过 4 次即重启）；覆盖 <code>logd.rc</code> 又因 rc 解析早于 Magisk magic mount 而不生效。</p>
+<p>最终方案是动态生成 Magisk 模块 <strong>logd_disable</strong>，用「空白可执行文件兜底 + 启动脚本主动停服」组合实现。</p>
+<pre><code>/data/adb/modules/logd_disable/
+├── module.prop              # 模块信息
+├── system/bin/logd          # 空白文件（755），magic mount 覆盖原文件
+└── post-fs-data.sh          # 开机执行 "stop logd"</code></pre>
+<p><strong>实现步骤</strong>：</p>
+<ol>
+  <li>打开开关时，App 通过 root 写入完整模块（module.prop、空白 system/bin/logd、含 <code>stop logd</code> 的 post-fs-data.sh），并删除 <code>disable</code> 标记；</li>
+  <li>关闭开关时，在模块目录创建 <code>disable</code> 标记；</li>
+  <li>重启后 Magisk 按标记决定是否加载；开关状态通过「模块目录存在且无 disable 标记」同步。</li>
+</ol>
+<p><strong>生效方式</strong>：重启后生效。实测启用后 logd 进程消失、系统正常运行无重启循环。</p>
+
+<h2>5. 配置通道汇总</h2>
+<h3>5.1 布尔属性（"1" = 生效，"0"/缺失 = 关闭）</h3>
+<table>
+  <tr><th>属性</th><th>对应功能</th></tr>
+  <tr><td>persist.owt.charginganim</td><td>禁用充电动画</td></tr>
+  <tr><td>persist.owt.chargingsound</td><td>禁用充电声音</td></tr>
+  <tr><td>persist.owt.faceicons</td><td>禁用表盘状态图标</td></tr>
+  <tr><td>persist.owt.wristoff</td><td>禁用垂手灭屏</td></tr>
+  <tr><td>persist.owt.volwarn</td><td>禁用耳机高音量警告</td></tr>
+  <tr><td>persist.owt.lowbattery</td><td>禁用低电量弹窗</td></tr>
+  <tr><td>persist.owt.poweremergency</td><td>移除电源菜单紧急呼叫</td></tr>
+  <tr><td>persist.owt.updateblock</td><td>禁用系统更新</td></tr>
+</table>
+<h3>5.2 三态属性</h3>
+<table>
+  <tr><th>属性</th><th>取值</th></tr>
+  <tr><td>persist.owt.covermode</td><td>0 = 无，1 = 灭屏，2 = 灭屏+回主页（默认）</td></tr>
+</table>
+<h3>5.3 非属性设置项</h3>
+<table>
+  <tr><th>表</th><th>键</th><th>用途</th></tr>
+  <tr><td>system</td><td>screen_off_timeout</td><td>屏幕灭屏超时（屏幕常亮）</td></tr>
+  <tr><td>global</td><td>wear_activity_auto_resume_timeout_ms</td><td>表盘自动返回超时</td></tr>
+  <tr><td>global</td><td>wear_activity_auto_resume_timeout_set_by_user</td><td>标记用户已设定</td></tr>
+</table>
+<h3>5.4 文件与模块标记</h3>
+<table>
+  <tr><th>路径</th><th>含义</th></tr>
+  <tr><td>/cache/update.zip、/data/ota_package/update.zip</td><td>OTA 占位文件</td></tr>
+  <tr><td>/data/adb/modules/logd_disable/</td><td>logd 禁用模块目录</td></tr>
+  <tr><td>/data/adb/modules/logd_disable/disable</td><td>模块禁用标记</td></tr>
+</table>
+
+<h2>6. 构建与验证</h2>
+<h3>6.1 构建</h3>
+<p>无 Gradle 环境，使用 <code>build.sh</code> 手工构建链路（JDK + Android build-tools + android-34 平台）：</p>
+<pre><code>bash build.sh</code></pre>
+<p>构建脚本依次完成：编译 Xposed 桩 → aapt2 编译资源 → 链接生成基础 APK 与 R.java → javac 编译应用与模块 → d8 生成 dex → 打包 → zipalign 对齐 → apksigner 签名，产出 <code>OPlusWearTool.apk</code>。</p>
+<h3>6.2 验证项</h3>
+<ul>
+  <li>版本信息：<code>aapt2 dump badging</code> 核对 versionCode/versionName；</li>
+  <li>签名：<code>apksigner verify</code> 确认签名有效（同签名可静默升级）；</li>
+  <li>字符串：检查 dex 内是否包含关键命令与属性名；</li>
+  <li>资源：<code>aapt2 dump resources</code> 核对新增字符串；</li>
+  <li>运行时自检：模块日志中查看 AUDIT OK，缺失项以 AUDIT MISSING 标出。</li>
+</ul>
+<h3>6.3 模块日志位置</h3>
+<pre><code>/data/adb/lspd/log/modules_*.log</code></pre>
+
+<h2>7. 已知限制与风险</h2>
+<ul>
+  <li>依赖混淆类名的功能（表盘图标 de.k、低电量 bc.c 等）在系统 OTA 后可能失效，需重新反编译定位；</li>
+  <li>各 hook 基于上述固件的真实方法签名，固件更新后签名可能变化；</li>
+  <li>锁定更新目录会删除占位位置上的已有文件，属破坏性操作；</li>
+  <li>Magisk 模块（logd）需要重启才能切换状态；</li>
+  <li>禁用 logd 后系统日志不可用，出现问题时排障信息会减少；</li>
+  <li>本项目未在其他设备、固件或应用版本上测试，不保证兼容性与稳定性。</li>
+</ul>
+
+<h2>8. 免责声明</h2>
+<p>本项目仅在 <strong>OnePlus Watch 2 全球版（OPWWE231）、Wear OS 5.0、固件 A.190 以及上述特定参考应用版本</strong>上测试通过，<strong>仅供学习与研究底层原理使用，请勿直接在日常设备上使用</strong>。</p>
+<p>修改系统行为、获取 root 权限、禁用系统组件可能导致设备不稳定、功能异常甚至数据丢失，作者不对任何直接或间接损失负责。请在充分理解后果、并自行承担风险的前提下使用。</p>
+
+</body>
+</html>

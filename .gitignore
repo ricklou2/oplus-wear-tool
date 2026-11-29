@@ -1,0 +1,24 @@
+# build output
+build/
+*.class
+classes.dex
+*.unaligned.apk
+
+# temp / scratch
+_dl/
+_src/
+*.tmp
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.gradle/
+local.properties
+
+# Original factory reference binaries are not shipped in the repository
+# (the GMS package alone exceeds GitHub's 100 MB limit and they are third-party
+# copyrighted material). Extract them yourself with adb - see reference/README.md
+reference/**/*.apk
+reference/**/*.jar
